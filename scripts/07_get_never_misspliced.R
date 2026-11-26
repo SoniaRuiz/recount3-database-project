@@ -28,8 +28,7 @@ GetNeverMisspliced <- function(cluster,
     
     # ## This should be zero
     if ( setdiff(all.split.reads.details$junID, split.read.counts$junID) %>% length() > 0) {
-      logger::log_info("ERROR")
-      break;
+      stop("Some junctions in all.split.reads.details are missing from split.read.counts.")
     }
     
     all.split.reads.details$junID %>% length()
@@ -44,17 +43,16 @@ GetNeverMisspliced <- function(cluster,
       dplyr::filter( !(junID %in% df_all_misspliced$ref_junID) )
     
     if (intersect(all_not_misspliced$junID, df_all_misspliced$ref_junID) %>% length() > 0){
-      logger::log_info("Error: some of the never misspliced introns appear within the 'distances' file!")
-      break;
+      stop("Error: some of the never misspliced introns appear within the 'distances' file!")
+      
     }
     if (any(df_all_misspliced$ref_junID %>% duplicated()) || any(all_not_misspliced$junID %>% duplicated())) {
-      logger::log_info("Error: none of the mis-spliced introns should within the never mis-spliced introns!")
-      break;
+      stop("Error: none of the mis-spliced introns should within the never mis-spliced introns!")
+      
     }
     
   } else {
-    logger::log_info(paste0("File: '", folder.name, "/", cluster, "_distances_raw.rds' doesn't exist."))
-    break;
+    stop(paste0("File: '", folder.name, "/", cluster, "_raw_distances_tidy.rds' doesn't exist."))
   }
   
   
@@ -72,8 +70,8 @@ GetNeverMisspliced <- function(cluster,
   
   
   if ( replace || 
-       (!file.exists(paste0(folder.name, "/", cluster, "_all_notmisspliced.rds")) && 
-        !file.exists(paste0(folder.name, "/", cluster, "_all_misspliced_not_paired.rds"))) ) {
+       (!file.exists(file.path(folder.name, "not-misspliced", paste0(cluster, "_all_notmisspliced.rds"))) && 
+        !file.exists(file.path(folder.name, "not-misspliced", paste0(cluster, "_all_misspliced_not_paired.rds")))) ) {
     
     ## Per each sample from the current cluster, we obtain all junctions, counts and ratios
     for (sample in samples) { 
@@ -103,6 +101,10 @@ GetNeverMisspliced <- function(cluster,
           dplyr::rename( counts = all_of(sample %>% as.character()) ) %>% 
           as_tibble()
         
+        if (nrow(split_reads_details_sample) == 0) {
+          logger::log_info("sample '", sample, "' has no junctions to check, skipping.")
+          next
+        }
         
         ## Do some QC
         index <- runif(n = 1, 1, split_reads_details_sample %>% nrow()) %>% as.integer()
@@ -110,8 +112,7 @@ GetNeverMisspliced <- function(cluster,
         data_col <- split_read_counts_sample %>%
           dplyr::filter(junID == data$junID)
         if (data_col[[2]] != data$counts) {
-          logger::log_info("Error: QC failed!")
-          break;
+          stop("Error: QC failed!")
         }
         
         ## Print an informative message
@@ -175,7 +176,7 @@ GetNeverMisspliced <- function(cluster,
                                                   ignore.strand = FALSE,
                                                   type = "end")
           ignore_df <- all_annotated_forward[subjectHits(overl_df),]$junID
-          ref_annotated_d_forward <- all_annotated_forward[-subjectHits(overl_df),]$junID
+          ref_annotated_d_forward <- setdiff(all_annotated_forward$junID, ignore_df)
           
           
 
@@ -186,7 +187,7 @@ GetNeverMisspliced <- function(cluster,
                                                   type = "start",
                                                   ignore.strand = FALSE)
           ignore_dr <- all_annotated_reverse[subjectHits(overl_dr),]$junID
-          ref_annotated_d_reverse <- all_annotated_reverse[-subjectHits(overl_dr),]$junID
+          ref_annotated_d_reverse <- setdiff(all_annotated_reverse$junID, ignore_dr)
           
           
         } else {
@@ -216,7 +217,7 @@ GetNeverMisspliced <- function(cluster,
                                                   type = "start",
                                                   ignore.strand = FALSE)
           ignore_af <- all_annotated_forward[subjectHits(overl_af),]$junID
-          ref_annotated_a_forward <- all_annotated_forward[-subjectHits(overl_af),]$junID
+          ref_annotated_a_forward <- setdiff(all_annotated_forward$junID, ignore_af)
           
           
 
@@ -228,7 +229,7 @@ GetNeverMisspliced <- function(cluster,
                                                   type = "end",
                                                   ignore.strand = FALSE)
           ignore_ar <- all_annotated_reverse[subjectHits(overl_ar),]$junID
-          ref_annotated_a_reverse <- all_annotated_reverse[-subjectHits(overl_ar),]$junID
+          ref_annotated_a_reverse <- setdiff(all_annotated_reverse$junID, ignore_ar)
           
         } else {
           ignore_af <- NULL
@@ -297,6 +298,8 @@ GetNeverMisspliced <- function(cluster,
         rm(data_col)
         gc()
         
+      } else {
+        logger::log_info("sample '", sample, "' not found in split.read.counts, skipping.")
       }
     }
     
@@ -322,8 +325,7 @@ GetNeverMisspliced <- function(cluster,
     
     if ( intersect(junc_not_misspliced, junc_ignore) %>% length() > 0) {
       
-      logger::log_info(paste0(Sys.time(), " - Error! There are overlapping not-misspliced and misspliced junctions!"))
-      break;
+      stop(paste0(Sys.time(), " - Error! There are overlapping not-misspliced and misspliced junctions!"))
       
     } else { 
       

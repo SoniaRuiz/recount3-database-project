@@ -1,8 +1,8 @@
 # module load R/4.3.1-icelake
 # module load gcc/11
-# module load libiconv/1.17/gcc/rlhw7p3w
-# module load curl/8.7.1/gcc/d76pzrod
 
+run <- FALSE
+if (run) {
 library(readr)
 library(dplyr)
 library(stringr)
@@ -21,10 +21,9 @@ chunk_dir     <- "/rds/user/sg2173/hpc-work/moved_from_home_dir/PROJECTS/srRNAse
 database_file <- "/rds/user/sg2173/hpc-work/moved_from_home_dir/PROJECTS/srRNAseq/introverse_v2/database/isopedia.sqlite"  # <-- set where you want the database
 batch_size    <- 2000   # rows read/pivoted at a time
 
-# For a timing test: point this at a small file and use a different database_file
-chunk_files_override <- NULL   # e.g. file.path(chunk_dir, "chunk_test.f1.tsv.gz")
+chunk_files_override <- NULL
 
-# Array use:  Rscript 34_database_isopedia_chunks_v2.R <chunk_file> <database_file>
+# Array use:  Rscript 34_database_isopedia_chunks_v3.R <chunk_file> <database_file>
 cli_args <- commandArgs(trailingOnly = TRUE)
 if (length(cli_args) == 2) {
   chunk_files_override <- cli_args[1]
@@ -47,24 +46,26 @@ if (is.null(chunk_files_override)) {
 stopifnot(length(chunk_files) > 0)
 
 # ------------------------------------------------------------------------------
-# Sample table (read once from the first file; assumes identical across chunks)
+# Sample table (read once from the first file; identical across chunks)
 # ------------------------------------------------------------------------------
 
+# Read only the first (skip_lines + 1) lines, streaming from the gzip file.
+# (read_tsv() on a .gz makes vroom decompress the WHOLE file into a temp directory.)
+con_top <- gzfile(chunk_files[1], "r")
+top_lines <- readLines(con_top, n = skip_lines + 1)
+close(con_top)
+
 sample_metadata_isopedia <- read_tsv(
-  chunk_files[1],
-  n_max = n_samples,
-  col_types = cols(.default = col_character())
+  I(paste0(paste(top_lines[1:(n_samples + 1)], collapse = "\n"), "\n")),
+  col_types = cols(.default = col_character()),
+  progress = FALSE
 ) %>%
   rename(Sample = `##[SAMPLE]Sample`) %>%
   mutate(Sample = str_remove(Sample, fixed("##[SAMPLE]")))
 
-header <- read_tsv(
-  chunk_files[1],
-  skip = skip_lines,
-  n_max = 0,
-  col_types = cols(.default = col_character())
-)
-sample_cols <- colnames(header)[first_sample_col:ncol(header)]
+# Data header is line skip_lines + 1
+col_names <- strsplit(top_lines[skip_lines + 1], "\t", fixed = TRUE)[[1]]
+sample_cols <- col_names[first_sample_col:length(col_names)]
 
 sample_tbl <- tibble(
   sampleID = seq_along(sample_cols),
@@ -75,11 +76,12 @@ sample_tbl <- tibble(
 
 # ------------------------------------------------------------------------------
 # Database schema (UNIQUE / PRIMARY KEY constraints do the deduplication)
+# A transcript is identified by chr, start, end AND its splice junction chain,
+# so isoforms that share their ends but differ in junctions stay separate.
 # ------------------------------------------------------------------------------
 
 conn <- dbConnect(SQLite(), database_file)
 dbExecute(conn, "PRAGMA synchronous = OFF")
-dbExecute(conn, "PRAGMA temp_store = MEMORY")
 
 for (tbl in c("transcript", "junction", "transcript_junction", "transcript_sample", "sample")) {
   if (dbExistsTable(conn, tbl)) dbRemoveTable(conn, tbl)
@@ -92,7 +94,8 @@ dbExecute(conn, '
     chr TEXT,
     transcript_start INTEGER,
     transcript_end INTEGER,
-    UNIQUE (chr, transcript_start, transcript_end)
+    splice_junctions TEXT,
+    UNIQUE (chr, transcript_start, transcript_end, splice_junctions)
   )')
 dbExecute(conn, '
   CREATE TABLE junction (
@@ -133,17 +136,19 @@ process_batch <- function(df, pos) {
     mutate(transcript_start = as.integer(transcript_start),
            transcript_end = as.integer(transcript_end))
 
-  stage_tx <- df %>% distinct(chr, transcript_start, transcript_end)
+  stage_tx <- df %>%
+    distinct(chr, transcript_start, transcript_end, splice_junctions)
 
   stage_junc <- df %>%
     select(chr, transcript_start, transcript_end, splice_junctions) %>%
+    mutate(chain = splice_junctions) %>%
     separate_rows(splice_junctions, sep = ",") %>%
     separate(splice_junctions, into = c("jstart", "jend"), sep = "-") %>%
     mutate(jstart = as.integer(jstart), jend = as.integer(jend)) %>%
     distinct()
 
   stage_ts <- df %>%
-    select(chr, transcript_start, transcript_end, all_of(sample_cols)) %>%
+    select(chr, transcript_start, transcript_end, splice_junctions, all_of(sample_cols)) %>%
     pivot_longer(cols = all_of(sample_cols),
                  names_to = "sampleName",
                  values_to = "value") %>%
@@ -151,7 +156,7 @@ process_batch <- function(df, pos) {
     mutate(count = as.integer(str_extract(value, "^[0-9]+"))) %>%
     filter(!is.na(count), count > 0) %>%
     inner_join(sample_tbl %>% select(sampleID, sampleName), by = "sampleName") %>%
-    select(chr, transcript_start, transcript_end, sampleID, count)
+    select(chr, transcript_start, transcript_end, splice_junctions, sampleID, count)
 
   dbBegin(conn)
 
@@ -160,8 +165,8 @@ process_batch <- function(df, pos) {
   dbWriteTable(conn, "stage_ts",   stage_ts,   temporary = TRUE, overwrite = TRUE)
 
   dbExecute(conn, '
-    INSERT OR IGNORE INTO transcript (chr, transcript_start, transcript_end)
-    SELECT chr, transcript_start, transcript_end FROM stage_tx')
+    INSERT OR IGNORE INTO transcript (chr, transcript_start, transcript_end, splice_junctions)
+    SELECT chr, transcript_start, transcript_end, splice_junctions FROM stage_tx')
 
   dbExecute(conn, '
     INSERT OR IGNORE INTO junction (chr, "start", "end")
@@ -174,6 +179,7 @@ process_batch <- function(df, pos) {
     JOIN transcript t ON t.chr = s.chr
                      AND t.transcript_start = s.transcript_start
                      AND t.transcript_end = s.transcript_end
+                     AND t.splice_junctions = s.chain
     JOIN junction j ON j.chr = s.chr AND j."start" = s.jstart AND j."end" = s.jend')
 
   dbExecute(conn, '
@@ -182,7 +188,8 @@ process_batch <- function(df, pos) {
     FROM stage_ts s
     JOIN transcript t ON t.chr = s.chr
                      AND t.transcript_start = s.transcript_start
-                     AND t.transcript_end = s.transcript_end')
+                     AND t.transcript_end = s.transcript_end
+                     AND t.splice_junctions = s.splice_junctions')
 
   dbCommit(conn)
 
@@ -200,14 +207,23 @@ process_batch <- function(df, pos) {
 
 for (f in chunk_files) {
   message(format(Sys.time()), "  reading ", basename(f))
-  read_tsv_chunked(
-    f,
-    callback = SideEffectChunkCallback$new(process_batch),
-    chunk_size = batch_size,
-    skip = skip_lines,
-    col_types = cols(.default = col_character()),
-    progress = FALSE
-  )
+
+  # Stream data rows (from line skip_lines + 2 on) with no temp file on disk
+  con <- pipe(paste0("zcat ", shQuote(f), " | tail -n +", skip_lines + 2), "r")
+  repeat {
+    lines <- readLines(con, n = batch_size)
+    if (length(lines) == 0) break
+    df <- read_tsv(
+      I(paste0(paste(lines, collapse = "\n"), "\n")),
+      col_names = col_names,
+      col_types = cols(.default = col_character()),
+      quote = "",
+      progress = FALSE
+    )
+    process_batch(df, NULL)
+  }
+  close(con)
+
   message(format(Sys.time()), "  done ", basename(f))
 }
 
@@ -216,3 +232,4 @@ message("transcripts: ", dbGetQuery(conn, "SELECT COUNT(*) FROM transcript")[[1]
         " | transcript_sample rows: ", dbGetQuery(conn, "SELECT COUNT(*) FROM transcript_sample")[[1]])
 
 dbDisconnect(conn)
+}

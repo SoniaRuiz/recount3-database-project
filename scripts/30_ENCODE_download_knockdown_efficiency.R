@@ -99,7 +99,7 @@ DownloadKnockdownEfficiencyWB <- function(metadata,
     
     image <- PIL$Image$open(fp = fs::path_expand(image_path))
     image_cropped <- image$crop(list(0, image$height*0.9, 0.8*image$width, image$height))
-    image_small <- ResizeImage(image, resize_perc, min_width)
+    image_small <- ResizeImage(image_cropped, resize_perc, min_width)
     image_small$save(file.path(fs::path_expand(path), "cropped_image.png"))
     
     # pytesseract$pytesseract$tesseract_cmd <- "/home/sg2173/PROJECTS/SR/recount3-database-project/virtual_env/ENCODE_python_env/lib/python3.11/site-packages/tesseract"
@@ -142,7 +142,7 @@ DownloadKnockdownEfficiencyWB <- function(metadata,
       
     } else {
       
-      logger::WARN("Error in row ", row_index, ". Columns are not valid")
+      logger::log_warn("Error in row ", row_index, ". Columns are not valid")
       row$WB_HepG2 <- NA
       row$WB_K562 <- NA
       row$PCR_HepG2 <- NA
@@ -160,11 +160,11 @@ DownloadKnockdownEfficiencyWB <- function(metadata,
     PCR_HepG2 <- metadata_RBP$PCR_HepG2
     PCR_K562 <- metadata_RBP$PCR_K562
     
-    if(length(unique(na.omit(WB_HepG2))) > 1) logger::ERROR("Error in RBP ", target_RBP, " cell line HepG2, method WB.")
-    if(length(unique(na.omit(WB_K562))) > 1) logger::ERROR("Error in RBP ", target_RBP, " cell line K562, method WB.")
+    if(length(unique(na.omit(WB_HepG2))) > 1) logger::log_error("Error in RBP ", target_RBP, " cell line HepG2, method WB.")
+    if(length(unique(na.omit(WB_K562))) > 1) logger::log_error("Error in RBP ", target_RBP, " cell line K562, method WB.")
     
-    if(length(unique(na.omit(PCR_HepG2))) > 1) logger::ERROR("Error in RBP ", target_RBP, " cell line HepG2, method PCR.")
-    if(length(unique(na.omit(PCR_K562))) > 1) logger::ERROR("Error in RBP ", target_RBP, " cell line K562, method PCR.")
+    if(length(unique(na.omit(PCR_HepG2))) > 1) logger::log_error("Error in RBP ", target_RBP, " cell line HepG2, method PCR.")
+    if(length(unique(na.omit(PCR_K562))) > 1) logger::log_error("Error in RBP ", target_RBP, " cell line K562, method PCR.")
   }
   
   ## Write the knockdown efficiency table to disk ----
@@ -435,10 +435,11 @@ ExtractImages <- function(metadata_documents,
 ResizeImage <- function(image, 
                         resize_perc = 0.25,
                         min_width = 600){
+  PIL <- reticulate::import("PIL")
   if(image$width > 600){
-    image_small <- image_cropped$resize(list((image_cropped$width*resize_perc) %>% as.integer(), 
-                                             (image_cropped$height*resize_perc) %>% as.integer()), 
-                                        PIL$Image$Resampling$LANCZOS)
+    image_small <- image$resize(list((image$width*resize_perc) %>% as.integer(), 
+                                     (image$height*resize_perc) %>% as.integer()), 
+                                PIL$Image$Resampling$LANCZOS)
   }else{
     image_small <- image
   }

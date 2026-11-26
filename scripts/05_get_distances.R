@@ -27,7 +27,8 @@ GetDistances <- function(project.id,
     file_path <- file.path(folder.name, paste0(cluster, "_", sample, "_distances.rds"))
     
     if (file.exists(file_path) && !replace) {
-      stop(logger::log_info(cluster, " sample '", sample, "' exists!"))
+      logger::log_info(cluster, " sample '", sample, "' exists!")
+      return(invisible(NULL))
     }
     
     if (sum(colnames(split.read.counts) == sample) != 1) {
@@ -56,9 +57,16 @@ GetDistances <- function(project.id,
       distances <- bind_rows(
         ComputeDistances(junction.class = "novel_donor", split.reads.details.sample = split_reads_details_sample, sample),
         ComputeDistances(junction.class = "novel_acceptor", split.reads.details.sample = split_reads_details_sample, sample)
-      ) %>% dplyr::select(-sample)
+      ) 
       
-      saveRDS(distances, file_path)
+      if (nrow(distances) > 0) {
+        distances <- distances %>% dplyr::select(-sample)
+        saveRDS(distances, file_path)
+      } else {
+        logger::log_info("Sample '", sample, "' doesn't have novel splicing detected!")
+      }
+      
+     
       
       num_sample <<- num_sample + 1
       if (num_sample %% 50 == 0) gc()

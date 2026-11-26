@@ -1238,9 +1238,9 @@ SqlCreateMasterTableOther <- function(database.sqlite,
       ## Unannotated junctions have no gene (empty gene_id list): keep them, with gene_id = NA
       df_all_novel_unannotated <- readRDS(file = file.path(database.folder, "all_raw_novel_unannotated.rds")) |> unnest(gene_id, keep_empty = TRUE)
       
-      if (any(names(df_all_novel_combos) == "reads")) {
-        df_all_novel_combos <- df_all_novel_combos %>% dplyr::select(-reads)
-      }
+      ## 'reads' is present in both tables: drop it from both so that the columns match
+      df_all_novel_combos      <- df_all_novel_combos      %>% dplyr::select(-dplyr::any_of("reads"))
+      df_all_novel_unannotated <- df_all_novel_unannotated %>% dplyr::select(-dplyr::any_of("reads"))
       df_all_novel <- rbind(df_all_novel_combos, df_all_novel_unannotated)
     } else {
       stop("ERROR loading file dependencies!")
@@ -1268,7 +1268,8 @@ SqlCreateMasterTableOther <- function(database.sqlite,
                                                   max.ent.tool.path,
                                                   bedtools.path,
                                                   hs.fasta.path,
-                                                  tmp.dir) %>% as_tibble()
+                                                  tmp.dir,
+                                                  keep.unannotated = TRUE) %>% as_tibble()
       
       all_split_read_w_MES <- all_split_read_w_MES %>% 
         dplyr::select(-c(donorSeqStart, donorSeqStop, AcceptorSeqStart, AcceptorSeqStop)) %>%
@@ -1305,7 +1306,8 @@ SqlCreateMasterTableOther <- function(database.sqlite,
                                                                  cdts.bw.path = cdts.bw.path,
                                                                  db.introns = all_split_read_novel_w_MES_gr,
                                                                  intron.size = 100,
-                                                                 phastcons.type = 17) %>% as_tibble() %>% mutate_if(is.numeric, ~replace_na(., 0))
+                                                                 phastcons.type = 17) %>% as_tibble() %>% mutate_if(is.numeric, ~replace_na(., 0)) %>%
+      dplyr::mutate(dplyr::across(dplyr::any_of(c("ref_mes5ss", "ref_mes3ss")), ~ifelse(strand == "*", NA_real_, .)))
     
     
     
@@ -1357,8 +1359,8 @@ SqlCreateMasterTableOther <- function(database.sqlite,
                     
                     type TEXT NOT NULL, 
                     
-                    ref_mes5ss DOUBLE NOT NULL, 
-                    ref_mes3ss DOUBLE NOT NULL, 
+                    ref_mes5ss DOUBLE, 
+                    ref_mes3ss DOUBLE, 
                     
                     mean_phastCons17way5ss_100 DOUBLE NOT NULL, 
                     mean_phastCons17way3ss_100 DOUBLE NOT NULL, 
@@ -1368,8 +1370,8 @@ SqlCreateMasterTableOther <- function(database.sqlite,
                     
                     left_motif TEXT,
                     right_motif TEXT,
-                    ref_donor_sequence TEXT NOT NULL,
-                    ref_acceptor_sequence TEXT NOT NULL,
+                    ref_donor_sequence TEXT,
+                    ref_acceptor_sequence TEXT,
                     
                     is_miRNA BOOL NOT NULL,
 

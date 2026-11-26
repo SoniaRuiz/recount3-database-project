@@ -266,7 +266,7 @@ CreateLevelQ1File <- function(database.path,
     
     
     ## 3. Annotate Dasper
-    edb <- LoadEdb(gtf.path)
+    edb <- LoadUraReference(gtf.path)
     seqlevelsStyle(all_junc_combined) <- "Ensembl"
     all_junc_combined_annotated <- AnnotateDasper(GRdata = all_junc_combined, edb) %>% tibble::as_tibble()
     logger::log_info("Split reads annotation finished!")
@@ -420,8 +420,10 @@ CreateBaseDataPerRBP <- function(metadata,
           saveRDS(file = file.path(local_results_path, paste0(RBP, "_", cluster, "_all_split_reads_unannotated.rds")))
         
         
-      } else {
+      } else if (!file.exists(file.path(local_results_path, paste0(RBP, "_", cluster, "_all_split_reads_raw.rds")))) {
         stop(RBP, " does not have junctions.")
+      } else {
+        logger::log_info(RBP, " - ", cluster, ": base data already created, skipping.")
       }
     }
   }

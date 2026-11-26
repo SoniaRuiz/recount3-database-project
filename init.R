@@ -19,11 +19,11 @@ suppressPackageStartupMessages({
   library(doParallel, lib.loc = "/usr/local/Cluster-Apps/R/4.3.1-icelake/lib64/R/library")
   library(recount3)
   library(data.table)
+  #library(data.table, lib.loc = "/rds/user/sg2173/hpc-work/moved_from_home_dir/R/x86_64-pc-linux-gnu-library/4.3")
   
 })
 
 # source("/home/sruiz/POST_DOC/recount3-database-project/init.R")
-
 # base_folder <- "/mnt/PROJECTS/splicing-accuracy-manuscript/"
 
 #####################################
@@ -37,7 +37,14 @@ gtf_version <- "URA"
 supportive_reads <- 1
 data_subsample = F
 
-main_project_identifier <- "SRP083135"
+main_project_identifier <- "TCGA" 
+
+# "ERP108653" = Smart-seq2, naive vs primed H9. // matches isopedia H9 hESC (PRJNA1023968, 17 samples)	
+# "ERP012552" = Single-cell RNA-seq of 79 preimplantation embryos, day 3 to 7. // matches Isopedia Embryo stages and blastocyst (PRJNA787547)
+# "SRP158367" = iPSC-derived neuron category // matches Isopedia (Isopedia PRJNA1228031)
+# "SRP214073" = WTC11 iPSC // matches Isopedia Bulk. Both are PIK3CA-H1047R knock-in clones, so the wild-type clones are the closest to WTC11
+# "SRP089975" = Naive hPSC and blastocyst-like states
+
 #main_project_identifier <- "GTEX"
 #main_project_identifier <- "TCGA"
 #main_project_identifier <- "SRP151040"
@@ -58,6 +65,7 @@ args <-
     dependencies_folder = file.path(base_folder, "dependencies"),
     
     # data_source = "data_sources/gtex",
+    # 
     # recount3_project_IDs = c("ADIPOSE_TISSUE",  "ADRENAL_GLAND",   "BLADDER",         "BLOOD",           "BLOOD_VESSEL",    "BONE_MARROW",
     #                          "BRAIN",           "BREAST",          "CERVIX_UTERI",    "COLON",           "ESOPHAGUS",       "FALLOPIAN_TUBE",
     #                          "HEART",           "KIDNEY",          "LIVER",           "LUNG",            "MUSCLE",          "NERVE",
@@ -66,20 +74,24 @@ args <-
     #                          "VAGINA"  ),
     
     
-    data_source = "data_sources/sra",
-    recount3_project_IDs = main_project_identifier,
+    # data_source = "data_sources/sra",
+    # recount3_project_IDs = main_project_identifier,
     
-    # data_source = "data_sources/tcga",
-    # recount3_project_IDs = c("ACC","BLCA","BRCA","CESC","CHOL","COAD","DLBC","ESCA","GBM","HNSC",
-    #                           "KICH","KIRC","KIRP","LAML","LGG","LIHC","LUAD",
-    #                           "LUSC","MESO","OV","PAAD","PCPG","PRAD","READ",
-    #                           "SARC","SKCM","STAD","TGCT","THCA","THYM","UCEC","UCS","UVM") %>%  sort(),
+    data_source = "data_sources/tcga",
+    recount3_project_IDs = c("ACC","BLCA","BRCA","CESC","CHOL","COAD","DLBC","ESCA","GBM","HNSC",
+                              "KICH","KIRC","KIRP","LAML","LGG","LIHC","LUAD",
+                              "LUSC","MESO","OV","PAAD","PCPG","PRAD","READ",
+                              "SARC","SKCM","STAD","TGCT","THCA","THYM","UCEC","UCS","UVM") %>%  sort(),
+    
     
     gtf_version = gtf_version,
     gtf_path = "/home/sg2173/rds/rds-rytenlab-2Hstq49W5EY/sruiz/reference/URA/URA_tidy.gtf",
     database_folder = file.path(base_folder, "database", project_name, gtf_version),
-    results_folder = file.path(base_folder, "results", project_name, gtf_version),
-    tpm_folder = file.path(base_folder, "results", project_name, "tpm"),
+    
+    results_folder = file.path("/home/sg2173/rds/rds-rytenlab-2Hstq49W5EY/sruiz/srRNAseq/recount3-database-project", "results", project_name, gtf_version),
+    tpm_folder = file.path("/home/sg2173/rds/rds-rytenlab-2Hstq49W5EY/sruiz/srRNAseq/recount3-database-project", "results", project_name, "tpm"),
+    
+    
     logs_folder = file.path(base_folder, "logs"),
     tmp_folder = "/local/sg2173",
     
@@ -100,23 +112,7 @@ dir.create(path = args$logs_folder, recursive = T, showWarnings = F)
 ## Array with the IDs of the project to database as provided by recount3
 ## recount3 projects ID be checked here: https://jhubiostatistics.shinyapps.io/recount3-study-explorer/
 
-# recount3_project_IDs <- c( "ADIPOSE_TISSUE",  "ADRENAL_GLAND",   "BLADDER",         "BLOOD",           "BLOOD_VESSEL",    "BONE_MARROW",
-#                            "BRAIN",           "BREAST",          "CERVIX_UTERI",    "COLON",           "ESOPHAGUS",       "FALLOPIAN_TUBE",
-#                            "HEART",           "KIDNEY",          "LIVER",           "LUNG",            "MUSCLE",          "NERVE",
-#                            "OVARY",           "PANCREAS",        "PITUITARY",       "PROSTATE",        "SALIVARY_GLAND",  "SKIN",
-#                            "SMALL_INTESTINE", "SPLEEN",          "STOMACH",         "TESTIS",          "THYROID",         "UTERUS",
-#                            "VAGINA"  )
-
-# recount3_project_IDs <- c("ACC","BLCA","BRCA","CESC","CHOL","COAD","DLBC","ESCA","GBM","HNSC",
-#                          "KICH","KIRC","KIRP","LAML","LGG","LIHC","LUAD",
-#                          "LUSC","MESO","OV","PAAD","PCPG","PRAD","READ",
-#                          "SARC","SKCM","STAD","TGCT","THCA","THYM","UCEC","UCS","UVM") %>%  sort()
-
-recount3_project_IDs <- "SRP083135"
-#recount3_project_IDs <-"SRP151040"
-#recount3_project_IDs <-"SRP100948"
-#recount3_project_IDs <-"SRP058181"
-#recount3_project_IDs <-"SRP181886" # Extended AD/control
+recount3_project_IDs <- args$recount3_project_IDs
 
 
 #####################################
@@ -162,25 +158,25 @@ dir.create(path = results_folder, recursive = T, showWarnings = F)
 #################################################
 ## DOWNLOAD AND PREPARE JUNCTIONS FROM RECOUNT3 PROJECTS
 
-# DownloadRecount3Data(recount3.project.IDs = args$recount3_project_IDs,
-#                      project.name = project_name,
-#                      blacklist.path = file.path(args$dependencies_folder, "hg38-blacklist.v2.bed"),
-#                      gtf.path = args$gtf_path,
-#                      data.source = args$data_source,
-#                      database.folder = args$database_folder,
-#                      results.folder = args$results_folder,
-#                      tmp.dir = args$tmp_folder,
-#                      replace = args$replace)
-#  
-# PrepareRecount3Data(recount3.project.IDs = args$recount3_project_IDs,
-#                     data.source = args$data_source,
-#                     results.folder = args$results_folder,
-#                     levelqc1.folder = args$database_folder,
-#                     supporting.reads = supportive_reads,
-#                     num.cores = args$num_cores,
-#                     replace = args$replace,
-#                     subsampling = data_subsample,
-#                     tmp.dir = args$tmp_folder)
+DownloadRecount3Data(recount3.project.IDs = args$recount3_project_IDs,
+                     project.name = project_name,
+                     blacklist.path = file.path(args$dependencies_folder, "hg38-blacklist.v2.bed"),
+                     gtf.path = args$gtf_path,
+                     data.source = args$data_source,
+                     database.folder = args$database_folder,
+                     results.folder = args$results_folder,
+                     tmp.dir = args$tmp_folder,
+                     replace = args$replace)
+
+PrepareRecount3Data(recount3.project.IDs = args$recount3_project_IDs,
+                    data.source = args$data_source,
+                    results.folder = args$results_folder,
+                    levelqc1.folder = args$database_folder,
+                    supporting.reads = supportive_reads,
+                    num.cores = args$num_cores,
+                    replace = args$replace,
+                    subsampling = data_subsample,
+                    tmp.dir = args$tmp_folder)
 
 
 
@@ -188,57 +184,57 @@ dir.create(path = results_folder, recursive = T, showWarnings = F)
 #################################################
 ## JUNCTION PAIRING
 
-# JunctionPairing(recount3.project.IDs = args$recount3_project_IDs,
-#                 results.folder = args$results_folder,
-#                 num.cores = args$num_cores,
-#                 replace = args$replace)
-# 
-# GetAllAnnotatedSplitReads(recount3.project.IDs = args$recount3_project_IDs,
-#                           database.folder = args$database_folder,
-#                           results.folder = args$results_folder,
-#                           num.cores = args$num_cores,
-#                           replace = args$replace)
-# 
-# GetAllRawJxnPairings(recount3.project.IDs = args$recount3_project_IDs,
-#                      database.folder = args$database_folder,
-#                      results.folder = args$results_folder,
-#                      num.cores = args$num_cores,
-#                      replace = args$replace)
-# 
-# GetAllRawNovelCombos(recount3.project.IDs = args$recount3_project_IDs,
-#                      database.folder = args$database_folder,
-#                      results.folder = args$results_folder,
-#                      replace = args$replace)
-# 
-# GetAllRawUnannotated(recount3.project.IDs = args$recount3_project_IDs,
-#                      database.folder = args$database_folder,
-#                      results.folder = args$results_folder,
-#                      replace = args$replace)
+JunctionPairing(recount3.project.IDs = args$recount3_project_IDs,
+                results.folder = args$results_folder,
+                num.cores = args$num_cores,
+                replace = args$replace)
+
+GetAllAnnotatedSplitReads(recount3.project.IDs = args$recount3_project_IDs,
+                          database.folder = args$database_folder,
+                          results.folder = args$results_folder,
+                          num.cores = args$num_cores,
+                          replace = args$replace)
+
+GetAllRawJxnPairings(recount3.project.IDs = args$recount3_project_IDs,
+                     database.folder = args$database_folder,
+                     results.folder = args$results_folder,
+                     num.cores = args$num_cores,
+                     replace = args$replace)
+
+GetAllRawNovelCombos(recount3.project.IDs = args$recount3_project_IDs,
+                     database.folder = args$database_folder,
+                     results.folder = args$results_folder,
+                     replace = args$replace)
+
+GetAllRawUnannotated(recount3.project.IDs = args$recount3_project_IDs,
+                     database.folder = args$database_folder,
+                     results.folder = args$results_folder,
+                     replace = args$replace)
 
 #################################################
 ## DATA BASE PREP
-
+ 
 recount3_project_IDs_used <- readRDS(file = file.path(args$results_folder, "all_final_projects_used.rds"))
+ 
+ 
+TidyDataPriorSQL(recount3.project.IDs = recount3_project_IDs_used,
+                database.folder = args$database_folder,
+                levelqc1.folder = args$database_folder,
+                results.folder = args$results_folder,
+                replace = args$replace)
 
 
-# TidyDataPriorSQL(recount3.project.IDs = recount3_project_IDs_used,
-#                 database.folder = args$database_folder,
-#                 levelqc1.folder = args$database_folder,
-#                 results.folder = args$results_folder,
-#                 replace = args$replace)
+GenerateTranscriptBiotypePercentage(gtf.path = args$gtf_path,
+                                    dependencies.folder = args$dependencies_folder,
+                                    database.folder = args$database_folder,
+                                    replace = args$replace)
 
 
-# GenerateTranscriptBiotypePercentage(gtf.path = args$gtf_path,
-#                                     dependencies.folder = args$dependencies_folder,
-#                                     database.folder = args$database_folder,
-#                                     replace = args$replace)
-
-
-# GenerateRecount3TPM(recount3.project.IDs = c(recount3_project_IDs_used),
-#                     data.source = args$data_source,
-#                     tpm.folder = args$tpm_folder,
-#                     results.folder = args$results_folder,
-#                     replace = args$replace)
+GenerateRecount3TPM(recount3.project.IDs = c(recount3_project_IDs_used),
+                    data.source = args$data_source,
+                    tpm.folder = args$tpm_folder,
+                    results.folder = args$results_folder,
+                    replace = args$replace)
 
 
 

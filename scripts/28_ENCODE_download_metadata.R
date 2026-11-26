@@ -362,7 +362,7 @@ GenerateMetadata <- function(summary_df,
                                valid_output_type,
                                valid_genome_annotation)
     }else{
-      logger::ERROR("No valid download method provided. Only gene_silencing_series or experiments are allowed.")
+      logger::log_error("No valid download method provided. Only gene_silencing_series or experiments are allowed.")
     }
     
     if (tg_df %>% nrow == 0) {

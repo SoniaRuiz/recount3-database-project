@@ -13,7 +13,8 @@ GenerateMaxEntScore <- function(db.introns,
                                 max.ent.tool.path,
                                 bedtools.path,
                                 hs.fasta.path,
-                                tmp.dir){
+                                tmp.dir,
+                                keep.unannotated = FALSE){
 
   logger::log_info("MaxEntScan score - extracting the sequences ...")  
 
@@ -42,12 +43,19 @@ GenerateMaxEntScore <- function(db.introns,
 
   ## Remove rows with unresolved coordinates (e.g. strand == "*") before writing BED
   n_before <- nrow(db.introns)
-  db.introns <- db.introns[!is.na(donorSeqStart) & !is.na(donorSeqStop) &
-                             !is.na(AcceptorSeqStart) & !is.na(AcceptorSeqStop)]
+  resolved_rows <- !is.na(db.introns$donorSeqStart) & !is.na(db.introns$donorSeqStop) &
+    !is.na(db.introns$AcceptorSeqStart) & !is.na(db.introns$AcceptorSeqStop)
+  db_unresolved <- NULL
+  if (keep.unannotated) db_unresolved <- db.introns[which(!resolved_rows)]
+  db.introns <- db.introns[which(resolved_rows)]
   
   n_removed <- n_before - nrow(db.introns)
   if (n_removed > 0) {
-    logger::log_info(paste0(n_removed, " row(s) removed due to missing/unresolved strand or coordinates."))
+    if (keep.unannotated) {
+      logger::log_info(paste0(n_removed, " row(s) with missing/unresolved strand kept WITHOUT MaxEntScan scores."))
+    } else {
+      logger::log_info(paste0(n_removed, " row(s) removed due to missing/unresolved strand or coordinates."))
+    }
   }
   
   db.introns[1,]
@@ -160,5 +168,11 @@ GenerateMaxEntScore <- function(db.introns,
     
   rm(ss5score, ss3score, tmp.file)
     
+  if (!is.null(db_unresolved) && nrow(db_unresolved) > 0) {
+    db_unresolved[, `:=`(donor_sequence = NA_character_, acceptor_sequence = NA_character_,
+                         ss5score = NA_real_, ss3score = NA_real_)]
+    db.introns <- data.table::rbindlist(list(db.introns, db_unresolved), use.names = TRUE, fill = TRUE)
+  }
+  
   return(db.introns)
 }
