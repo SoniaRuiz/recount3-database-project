@@ -1,3 +1,33 @@
+## Runs 'bedtools getfasta' on the rows of a BED-like data.frame (columns: chromosome, start, end, name, score, strand) and
+## returns its output (V1 = name::coords, V2 = sequence) in the SAME row order as the input.
+## - bedtools reads the genome FASTA with one seek per BED row. On a network file system a seek costs milliseconds, so a BED in
+##   random order is dominated by waiting for the disk. The rows are therefore processed sorted by chromosome and position
+##   (almost sequential reads) and the original order is restored at the end.
+## - With cores > 1 the sorted rows are split in contiguous chunks and one bedtools process per chunk runs at the same time
+##   (plain shell processes via xargs: R does not fork, so memory is not duplicated).
+GetSequencesBedtools <- function(to.BED, bedtools.path, hs.fasta.path, cores = 1L) {
+  n <- nrow(to.BED)
+  cores <- max(1L, min(as.integer(cores), n %/% 5000L))
+  ord <- order(as.character(to.BED[[1]]), as.integer(to.BED[[2]]), method = "radix")
+  sorted.BED <- to.BED[ord, , drop = FALSE]
+  chunk_id <- if (cores == 1L) rep(1L, n) else cut(seq_len(n), breaks = cores, labels = FALSE)
+  rows_by_chunk <- split(seq_len(n), chunk_id)
+  k <- length(rows_by_chunk)
+  bed_files <- vapply(seq_len(k), function(i) tempfile(pattern = paste0("mes_bed_", i, "_")), character(1))
+  seq_files <- vapply(seq_len(k), function(i) tempfile(pattern = paste0("mes_seq_", i, "_")), character(1))
+  cmd_file  <- tempfile(pattern = "mes_cmds_")
+  on.exit(unlink(c(bed_files, seq_files, cmd_file)), add = TRUE)
+  for (i in seq_len(k)) {
+    write.table(sorted.BED[rows_by_chunk[[i]], , drop = FALSE], file = bed_files[i], quote = FALSE, sep = "\t", row.names = FALSE, col.names = FALSE)
+  }
+  writeLines(paste0(bedtools.path, "/bin/bedtools getfasta -name -s -fi ", hs.fasta.path,
+                    " -bed ", bed_files, " -tab -fo ", seq_files), cmd_file)
+  status <- system(paste0("xargs -P ", max(1L, k), " -I{} sh -c '{}' < ", cmd_file))
+  if (status != 0) stop("bedtools getfasta failed (xargs exit status ", status, ")")
+  out <- data.table::rbindlist(lapply(seq_files, data.table::fread, header = FALSE))
+  out[order(ord)]
+}
+
 #' Title
 #' Calculates the MaxEntScan scores (http://hollywood.mit.edu/burgelab/maxent/Xmaxentscan_scoreseq.html) for the 9 bp motif sequence around the 
 #' 5'ss (i.e. donor splice site) of a given intron and the 23 bp motif sequence around the 3'ss (i.e. acceptor splice site) of a given intron.
@@ -14,9 +44,13 @@ GenerateMaxEntScore <- function(db.introns,
                                 bedtools.path,
                                 hs.fasta.path,
                                 tmp.dir,
-                                keep.unannotated = FALSE){
+                                keep.unannotated = FALSE,
+                                num.cores = NULL){
 
-  logger::log_info("MaxEntScan score - extracting the sequences ...")  
+  logger::log_info("MaxEntScan score - extracting the sequences ...")
+  if (is.null(num.cores)) num.cores <- suppressWarnings(as.integer(Sys.getenv("MES_CORES", unset = "1")))
+  if (is.na(num.cores) || num.cores < 1) num.cores <- 1L
+  logger::log_info("bedtools getfasta: ", num.cores, " core(s) requested.")  
 
   if (str_detect(db.introns$seqnames[1], "chr")) { 
     db.introns <- db.introns %>% mutate(seqnames = gsub("^chr", "", chr)) 
@@ -79,18 +113,7 @@ GenerateMaxEntScore <- function(db.introns,
     strands  = db.introns$strand
   )
 
-  tmp.file <- tempfile()
-  tmp.file_seq <- tempfile()
-
-  # Use write.table - slow to write but only called once
-  write.table(to.BED, file = tmp.file, quote = FALSE, sep = "\t", row.names = FALSE, col.names = FALSE)
-
-  system.time({system(command = paste0(
-    bedtools.path, "/bin/bedtools getfasta -name -s -fi ", hs.fasta.path,
-    " -bed ", tmp.file, " -tab -fo ", tmp.file_seq
-  ))})
-
-  donor_sequences_input <- data.table::fread(tmp.file_seq, header = FALSE) %>% 
+  donor_sequences_input <- GetSequencesBedtools(to.BED, bedtools.path, hs.fasta.path, num.cores) %>%
     mutate(junID = gsub("::.*$", "", as.character(V1)))
 
   # Sanity check
@@ -100,7 +123,7 @@ GenerateMaxEntScore <- function(db.introns,
   db.introns %>% head()
   
   ## Remove temporary files
-  rm(to.BED, tmp.file, tmp.file_seq)
+  rm(to.BED)
   
 
   ## 2. Get the genomic sequences for the ACCEPTOR splice sites ---------------------------------------------------
@@ -113,14 +136,7 @@ GenerateMaxEntScore <- function(db.introns,
                        strands   =  db.introns$strand)
   
   
-  tmp.file <- tempfile() 
-  tmp.file_seq <- tempfile()
-  write.table(to.BED, file = tmp.file, quote = F, sep = "\t", row.names = F, col.names = F)
-  system.time({system(command = paste0(
-    bedtools.path, "/bin/bedtools getfasta -name -s -fi ", hs.fasta.path,
-    " -bed ", tmp.file, " -tab -fo ", tmp.file_seq
-  ))})
-  acceptor_sequences_input <- data.table::fread(tmp.file_seq, header = FALSE) %>% mutate(junID = gsub("::.*$", "", as.character(V1)))
+  acceptor_sequences_input <- GetSequencesBedtools(to.BED, bedtools.path, hs.fasta.path, num.cores) %>% mutate(junID = gsub("::.*$", "", as.character(V1)))
   
   head(acceptor_sequences_input)
   head(donor_sequences_input)
@@ -133,7 +149,7 @@ GenerateMaxEntScore <- function(db.introns,
   
   
   ## Remove temporary files
-  rm(to.BED, tmp.file, tmp.file_seq)
+  rm(to.BED)
   
 
   #========================================================================

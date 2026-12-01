@@ -145,15 +145,31 @@ GenerateCdtsPhastconsScores <- function(dependencies.folder,
 # Functions -------------------------------------------------------------------------------------------
 
 GetScoresFromBWRegion <- function(bw_path, gr, summaryFun  = "mean", col_name){
-    
-  gr_w_scores <- summary(object = bw_path, gr, size = 1L, type = summaryFun) %>% unlist()
-  
-  stopifnot((width(gr) == width(gr_w_scores)))
 
-  mcols(gr)[[col_name]] <- gr_w_scores$score
-  
+  ## The mean (or min/max) over a whole window does not depend on the strand, and many introns/junctions share the same
+  ## splice-site window, so the scores are computed once per UNIQUE window. The windows are queried sorted by chromosome and
+  ## position (bigWig lookups seek in the file: a sorted query avoids random access) and mapped back to every row.
+  key   <- paste0(as.character(seqnames(gr)), ":", start(gr), "-", end(gr))
+  first <- !duplicated(key)
+  u <- gr[first]
+  mcols(u) <- NULL
+  o <- order(as.character(seqnames(u)), start(u), method = "radix")
+  uscore <- numeric(length(u))
+
+  sm <- tryCatch(summary(bw_path, u[o], size = 1L, type = summaryFun, as = "matrix"), error = function(e) NULL)
+  if (!is.null(sm) && nrow(sm) == length(u)) {
+    uscore[o] <- as.numeric(sm[, 1])
+  } else {
+    ## fallback: same call as before (GRangesList), still sorted and de-duplicated
+    gr_w_scores <- summary(object = bw_path, u[o], size = 1L, type = summaryFun) %>% unlist()
+    stopifnot(width(u[o]) == width(gr_w_scores))
+    uscore[o] <- gr_w_scores$score
+  }
+
+  mcols(gr)[[col_name]] <- uscore[match(key, key[first])]
+
   return(gr)
-  
+
 }
 
 

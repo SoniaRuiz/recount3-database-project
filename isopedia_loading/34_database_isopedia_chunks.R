@@ -21,11 +21,18 @@ batch_size    <- 2000   # rows read/pivoted at a time
 
 chunk_files_override <- NULL
 
-# Array use:  Rscript 34_database_isopedia_chunks_v3.R <chunk_file> <database_file>
+# Array use:  Rscript 34_database_isopedia_chunks.R <chunk_file> <database_file>
+#   optional:   ... <first_row> <last_row>   (data rows, 1-based, inclusive) to load part of a chunk
 cli_args <- commandArgs(trailingOnly = TRUE)
-if (length(cli_args) == 2) {
+first_row <- 1L            # first data row to load
+last_row  <- NA_integer_   # last data row to load (NA = to the end of the file)
+if (length(cli_args) >= 2) {
   chunk_files_override <- cli_args[1]
   database_file <- cli_args[2]
+}
+if (length(cli_args) == 4) {
+  first_row <- as.integer(cli_args[3])
+  last_row  <- as.integer(cli_args[4])
 }
 
 # Layout confirmed from chunk_000.tsv.gz:
@@ -241,10 +248,13 @@ process_batch <- function(df, pos) {
 # ------------------------------------------------------------------------------
 
 for (f in chunk_files) {
-  message(format(Sys.time()), "  reading ", basename(f))
+  message(format(Sys.time()), "  reading ", basename(f), " rows ", first_row, "-", ifelse(is.na(last_row), "end", last_row))
 
-  # Stream data rows (from line skip_lines + 2 on) with no temp file on disk
-  con <- pipe(paste0("zcat ", shQuote(f), " | tail -n +", skip_lines + 2), "r")
+  # Stream data rows first_row..last_row (they start at line skip_lines + 1 + first_row)
+  # with no temp file on disk
+  cmd <- sprintf("zcat %s | tail -n +%d", shQuote(f), as.integer(skip_lines + first_row + 1L))
+  if (!is.na(last_row)) cmd <- sprintf("%s | head -n %d", cmd, as.integer(last_row - first_row + 1L))
+  con <- pipe(cmd, "r")
   repeat {
     t_parse0 <- proc.time()[["elapsed"]]
     lines <- readLines(con, n = batch_size)

@@ -60,7 +60,10 @@ dependencies/*
 !dependencies/NMD.txt
 !dependencies/RBPs_subgroups.xlsx
 
-slurm
+slurm/logs/
+slurm/*.err
+slurm/*.out
+
 virtual_env
 
 dependencies

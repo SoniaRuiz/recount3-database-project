@@ -37,7 +37,7 @@ gtf_version <- "URA"
 supportive_reads <- 1
 data_subsample = F
 
-main_project_identifier <- "TCGA" 
+main_project_identifier <- "GTEX"
 
 # "ERP108653" = Smart-seq2, naive vs primed H9. // matches isopedia H9 hESC (PRJNA1023968, 17 samples)	
 # "ERP012552" = Single-cell RNA-seq of 79 preimplantation embryos, day 3 to 7. // matches Isopedia Embryo stages and blastocyst (PRJNA787547)
@@ -77,11 +77,13 @@ args <-
     # data_source = "data_sources/sra",
     # recount3_project_IDs = main_project_identifier,
     
-    data_source = "data_sources/tcga",
-    recount3_project_IDs = c("ACC","BLCA","BRCA","CESC","CHOL","COAD","DLBC","ESCA","GBM","HNSC",
-                              "KICH","KIRC","KIRP","LAML","LGG","LIHC","LUAD",
-                              "LUSC","MESO","OV","PAAD","PCPG","PRAD","READ",
-                              "SARC","SKCM","STAD","TGCT","THCA","THYM","UCEC","UCS","UVM") %>%  sort(),
+    data_source = "data_sources/gtex",
+    recount3_project_IDs = c("ADIPOSE_TISSUE", "ADRENAL_GLAND", "BLADDER", "BLOOD", "BLOOD_VESSEL", "BONE_MARROW",
+                             "BRAIN", "BREAST", "CERVIX_UTERI", "COLON", "ESOPHAGUS", "FALLOPIAN_TUBE",
+                             "HEART", "KIDNEY", "LIVER", "LUNG", "MUSCLE", "NERVE",
+                             "OVARY", "PANCREAS", "PITUITARY", "PROSTATE", "SALIVARY_GLAND", "SKIN",
+                             "SMALL_INTESTINE", "SPLEEN", "STOMACH", "TESTIS", "THYROID", "UTERUS",
+                             "VAGINA"),
     
     
     gtf_version = gtf_version,
@@ -166,14 +168,14 @@ DownloadRecount3Data(recount3.project.IDs = args$recount3_project_IDs,
                      database.folder = args$database_folder,
                      results.folder = args$results_folder,
                      tmp.dir = args$tmp_folder,
-                     replace = args$replace)
+                     replace = FALSE)
 
 PrepareRecount3Data(recount3.project.IDs = args$recount3_project_IDs,
                     data.source = args$data_source,
                     results.folder = args$results_folder,
                     levelqc1.folder = args$database_folder,
                     supporting.reads = supportive_reads,
-                    num.cores = args$num_cores,
+                    num.cores = 1,
                     replace = args$replace,
                     subsampling = data_subsample,
                     tmp.dir = args$tmp_folder)
@@ -187,7 +189,7 @@ PrepareRecount3Data(recount3.project.IDs = args$recount3_project_IDs,
 JunctionPairing(recount3.project.IDs = args$recount3_project_IDs,
                 results.folder = args$results_folder,
                 num.cores = args$num_cores,
-                replace = args$replace)
+                replace = FALSE)
 
 GetAllAnnotatedSplitReads(recount3.project.IDs = args$recount3_project_IDs,
                           database.folder = args$database_folder,
@@ -260,9 +262,9 @@ SqlDatabaseGeneration(database.sqlite = database_sqlite_path,
                       utr.introns.path = file.path(args$dependencies_folder, paste0("UTR_introns_hg38.", args$gtf_version, ".rds")),
                       circRNA.path = file.path(args$dependencies_folder, "circRNA_circAtlas_hg38_v3.txt"),
                       miRNA.path = file.path(args$dependencies_folder, "miRNA_mirgenedb_hg38.gff"),
-                      replace = TRUE,
+                      replace = FALSE,
                       discard.minor.introns = FALSE,
-                      remove.all = TRUE,
+                      remove.all = FALSE,
                       tmp.dir = args$tmp_folder)
 
 #}
