@@ -664,6 +664,7 @@ SqlCreateMasterTableIntron <- function(database.sqlite,
     df_all_introns_tidy_final <- df_all_introns_tidy %>% 
       dplyr::rename(ref_length = width, ref_coordinates = ref_junID) %>%
       distinct(ref_coordinates, .keep_all = T) %>%
+      dplyr::arrange(ref_coordinates) %>%
       tibble::rowid_to_column("ref_junID") %>% 
       unnest(gene_id)
     
@@ -1141,6 +1142,7 @@ SqlCreateMasterTableNovel <- function(database.sqlite,
       as_tibble() |>
       dplyr::rename(novel_coordinates = novel_junID ) %>%
       distinct(novel_coordinates, .keep_all = T) %>%
+      dplyr::arrange(novel_coordinates) %>%
       tibble::rowid_to_column("novel_junID") %>%
       dplyr::rename(novel_length = width)
     
@@ -1397,6 +1399,7 @@ SqlCreateMasterTableOther <- function(database.sqlite,
     all_split_read_novel_w_scores_w_pc_final <- all_split_read_novel_w_scores_w_pc_gr %>%
       as_tibble() |>
       dplyr::rename(ref_coordinates = junID, ref_length = width) %>%
+      dplyr::arrange(ref_coordinates) %>%
       tibble::rowid_to_column("ref_junID") %>%
       dplyr::select(-any_of(c("ambiguous","tx_id_junction", "original_ID", "blockStarts", "gene_name"))) %>%
       unnest_longer(gene_id, keep_empty = TRUE)

@@ -48,7 +48,7 @@ base_folder <- "/rds/user/sg2173/hpc-work/moved_from_home_dir/PROJECTS/srRNAseq/
 args <-
   list(
     replace = FALSE,
-    num_cores = 74,
+    num_cores = as.integer(Sys.getenv("SLURM_CPUS_PER_TASK", unset = "74")),
     
     base_folder = base_folder,
     dependencies_folder = file.path(base_folder, "dependencies"),
@@ -176,7 +176,7 @@ for (RBP in target_RBPs) {
 
   ## TRUE = regenerate junction reading, QC level 1, base data, pairing and database-level files in one go.
   ## Set to FALSE once these steps have completed.
-  replace_pipeline <- TRUE
+  replace_pipeline <- as.logical(Sys.getenv("ENCODE_REPLACE_PIPELINE", unset = "TRUE"))
 
   logger::log_info("Starting 'PrepareEncodeData' function ...")
   PrepareEncodeData(metadata = metadata,
@@ -188,7 +188,7 @@ for (RBP in target_RBPs) {
                     gtf.path = args$gtf_path,
                     ENCODE.silencing.series = analysis_type,
                     num.cores = args$num_cores,
-                    replace = replace_pipeline)
+                    replace = FALSE)
   
   
   
@@ -200,7 +200,7 @@ for (RBP in target_RBPs) {
   JunctionPairing(recount3.project.IDs = target_RBPs,
                   results.folder = args$results_folder,
                   num.cores = args$num_cores,
-                  replace = replace_pipeline)
+                  replace = FALSE)
 
   GetAllAnnotatedSplitReads(recount3.project.IDs = target_RBPs,
                             database.folder = args$database_folder,

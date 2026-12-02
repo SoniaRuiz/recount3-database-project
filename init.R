@@ -37,7 +37,7 @@ gtf_version <- "URA"
 supportive_reads <- 1
 data_subsample = F
 
-main_project_identifier <- "GTEX"
+main_project_identifier <- "TCGA"
 
 # "ERP108653" = Smart-seq2, naive vs primed H9. // matches isopedia H9 hESC (PRJNA1023968, 17 samples)	
 # "ERP012552" = Single-cell RNA-seq of 79 preimplantation embryos, day 3 to 7. // matches Isopedia Embryo stages and blastocyst (PRJNA787547)
@@ -77,13 +77,8 @@ args <-
     # data_source = "data_sources/sra",
     # recount3_project_IDs = main_project_identifier,
     
-    data_source = "data_sources/gtex",
-    recount3_project_IDs = c("ADIPOSE_TISSUE", "ADRENAL_GLAND", "BLADDER", "BLOOD", "BLOOD_VESSEL", "BONE_MARROW",
-                             "BRAIN", "BREAST", "CERVIX_UTERI", "COLON", "ESOPHAGUS", "FALLOPIAN_TUBE",
-                             "HEART", "KIDNEY", "LIVER", "LUNG", "MUSCLE", "NERVE",
-                             "OVARY", "PANCREAS", "PITUITARY", "PROSTATE", "SALIVARY_GLAND", "SKIN",
-                             "SMALL_INTESTINE", "SPLEEN", "STOMACH", "TESTIS", "THYROID", "UTERUS",
-                             "VAGINA"),
+    data_source = "data_sources/tcga",
+    recount3_project_IDs = c("ACC", "BLCA", "BRCA", "CESC", "CHOL", "COAD", "DLBC", "ESCA", "GBM", "HNSC", "KICH", "KIRC", "KIRP", "LAML", "LGG", "LIHC", "LUAD", "LUSC", "MESO", "OV", "PAAD", "PCPG", "PRAD", "READ", "SARC", "SKCM", "STAD", "TGCT", "THCA", "THYM", "UCEC", "UCS", "UVM"),
     
     
     gtf_version = gtf_version,

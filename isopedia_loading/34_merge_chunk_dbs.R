@@ -37,6 +37,14 @@ conn <- dbConnect(SQLite(), final_db)
 invisible(dbExecute(conn, "PRAGMA synchronous = OFF"))
 invisible(dbExecute(conn, "PRAGMA cache_size = -4000000"))   # about 4 GB of SQLite page cache
 
+# Never touch a database that this script did not create: it has tables, but no 'merged_sources'
+existing_tables <- dbListTables(conn)
+if (length(existing_tables) > 0 && !("merged_sources" %in% existing_tables)) {
+  dbDisconnect(conn)
+  stop("Refusing to use ", final_db, ": it already contains tables (", paste(existing_tables, collapse = ", "),
+       ") but was not created by this script. Use a new file name for the merged database.")
+}
+
 # Schema (only created the first time)
 invisible(dbExecute(conn, '
   CREATE TABLE IF NOT EXISTS transcript (

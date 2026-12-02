@@ -211,7 +211,10 @@ SqlCreateChildTableAlternative5ss3ss <- function(database.sqlite,
   
   ## CREATE AND POPULATE TABLE
   CreateAndPopulateMissplicedChildTable(database.sqlite, 
-                                        db.introns.final = child_splicing_data %>% tibble::rowid_to_column("id") %>% as_tibble())  
+                                        db.introns.final = child_splicing_data %>% 
+                                        dplyr::arrange(ref_coordinates) %>%
+                                        tibble::rowid_to_column("id") %>% 
+                                        as_tibble())  
 }
 
 
